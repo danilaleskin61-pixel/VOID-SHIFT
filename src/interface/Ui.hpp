@@ -22,6 +22,9 @@ public:
     bool fullscreenToggled = false;    // кнопку нажали — main пересоздаёт окно
 
 private:
+    bool card(Perk p, int newLevel, float cx, bool ready);   // карточка улучшения, true при клике
+    void shopRow(Game& g, Item item, float x, float y);
+
     sf::Font font;
     sf::RenderWindow* win = nullptr;
     V mouse;
