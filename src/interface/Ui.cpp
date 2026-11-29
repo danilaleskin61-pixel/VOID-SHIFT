@@ -40,12 +40,47 @@ bool Ui::button(const std::wstring& s, float cx, float cy, float w) {
     return hov && clicked;
 }
 
+bool Ui::card(Perk p, int newLevel, float cx, bool ready) {
+    sf::FloatRect r({cx - 165, 200}, {330, 360});
+    bool hov = ready && r.contains(mouse);
+    sf::RectangleShape box(r.size);
+    box.setPosition(r.position);
+    box.setFillColor(hov ? sf::Color(50, 80, 170, 240) : sf::Color(15, 25, 60, 225));
+    box.setOutlineThickness(hov ? 4.f : 2.f);
+    box.setOutlineColor(sf::Color(170, 130, 255));
+    win->draw(box);
+    const PerkInfo& info = perkInfo(p);
+    text(info.name, cx, 250, 32, sf::Color(210, 180, 255));
+    text(L"Уровень " + std::to_wstring(newLevel) + L" из " + std::to_wstring(info.maxLevel), cx, 305, 20, sf::Color(255, 220, 90));
+    // описание построчно
+    std::wstring rest = info.text;
+    for (float y = 370; !rest.empty(); y += 34) {
+        auto cut = rest.find(L'\n');
+        text(rest.substr(0, cut), cx, y, 21);
+        rest = cut == std::wstring::npos ? L"" : rest.substr(cut + 1);
+    }
+    return hov && clicked;
+}
+
 void Ui::drawHud(const Game& g) {
     if (!g.inRun()) return;
     text(L"Жизни: " + std::to_wstring(g.lives), 20, 20, 24, sf::Color::White, false);
     text(L"Монеты: " + std::to_wstring(g.coins), 20, 50, 24, sf::Color(255, 210, 40), false);
     text(L"Оружие: " + std::to_wstring(g.wpn) + L"/8", 20, 80, 24, sf::Color(100, 230, 255), false);
-    text(L"Уровень " + std::to_wstring(g.level) + L"  Волна " + std::to_wstring(std::min(g.wave, 4)) + L"/4", W / 2, 24, 24);
+    std::wstring levelName = L"Уровень " + std::to_wstring(g.level) +
+        (g.endless ? std::wstring(L" (бесконечный)") : L"/" + std::to_wstring(kFinalLevel));
+    text(levelName + L"  Волна " + std::to_wstring(g.wave) + L"/4", W / 2, 24, 24);
+    if (g.st == State::Play && !g.banner().empty())
+        text(g.banner(), W / 2, H / 2 - 60, 56, sf::Color(255, 220, 90));
+    // взятые в этом забеге улучшения
+    float perkY = 56;
+    for (int i = 0; i < kPerkCount; i++) {
+        Perk p = static_cast<Perk>(i);
+        int lv = g.getPerks().level(p);
+        if (lv == 0) continue;
+        text(std::wstring(perkInfo(p).name) + L" " + std::to_wstring(lv), W - 200, perkY, 18, sf::Color(200, 170, 255), false);
+        perkY += 26;
+    }
     text(L"Счёт: " + std::to_wstring(g.score), W - 200, 24, 24);
     const auto& barrier = g.getBarrier();
     text(L"Энергия: " + std::to_wstring(static_cast<int>(std::ceil(barrier.energy()))) + L"/100",
@@ -59,19 +94,26 @@ void Ui::drawHud(const Game& g) {
     energyFill.setFillColor(sf::Color(40, 165, 255));
     win->draw(energyFill);
     std::wstring status;
-    if (!barrier.owned()) status = L"Барьер: купи в магазине (Esc)";
+    if (!barrier.owned()) status = L"Барьер: продаётся в магазине";
     else if (barrier.active()) status = L"Барьер ВКЛ | E — выключить";
     else if (barrier.cooldown() > 0.f)
         status = L"Барьер: КД " + std::to_wstring(static_cast<int>(std::ceil(barrier.cooldown()))) + L" сек.";
     else if (barrier.energy() <= 0.f) status = L"Нет энергии: подбирай синие сферы";
     else status = L"Барьер готов | E — включить";
     text(status, 20, H - 25, 18, sf::Color(150, 220, 255), false);
+    const Shop& shop = g.getShop();
+    std::wstring extra;
+    if (shop.level(Item::Bomb) > 0) extra = L"Бомбы (Space): " + std::to_wstring(g.bombs) + L"   ";
+    if (shop.level(Item::Dash) > 0)
+        extra += g.dashReadyIn() > 0 ? L"Рывок: " + std::to_wstring(static_cast<int>(std::ceil(g.dashReadyIn()))) + L" сек."
+                                     : std::wstring(L"Рывок (Shift): готов");
+    text(extra, 20, H - 110, 18, sf::Color(255, 220, 150), false);
     if (g.rage > 0) text(L"ЯРОСТЬ!", W / 2, 60, 28, sf::Color(255, 80, 80));
 
     // полоска здоровья босса (когда он уже выехал на позицию)
     for (auto& e : g.en) if (e.boss && e.p.y >= 130) {
-        sf::RectangleShape bk({600, 16}); bk.setPosition({W / 2 - 300, 90}); bk.setFillColor(sf::Color(60, 0, 0)); win->draw(bk);
-        sf::RectangleShape fl({600 * std::max(0.f, e.hp) / e.maxhp, 16}); fl.setPosition({W / 2 - 300, 90});
+        sf::RectangleShape bk({600, 16}); bk.setPosition({W / 2 - 300, H - 28}); bk.setFillColor(sf::Color(60, 0, 0)); win->draw(bk);
+        sf::RectangleShape fl({600 * std::max(0.f, e.hp) / e.maxhp, 16}); fl.setPosition({W / 2 - 300, H - 28});
         fl.setFillColor(sf::Color(230, 40, 60)); win->draw(fl);
     }
 }
@@ -92,22 +134,38 @@ void Ui::drawScreens(Game& g, bool esc) {
             full = !full;
             fullscreenToggled = true;   // окно пересоздаст main
         }
-        text(L"WASD / стрелки — движение. Стрельба автоматическая.", W / 2, 365, 22, sf::Color(170, 200, 220));
-        text(L"E — барьер, Esc — пауза и магазин.", W / 2, 395, 22, sf::Color(170, 200, 220));
+        text(L"WASD / стрелки — движение. Ctrl — медленно и точно.", W / 2, 365, 22, sf::Color(170, 200, 220));
+        text(L"E — барьер, Shift — рывок, Space — бомба, Esc — пауза.", W / 2, 395, 22, sf::Color(170, 200, 220));
         text(L"Создатели: Алёшкин Данил, Алёшкин Илдар, Мельников Александр", W / 2, 420, 24);
         if (button(L"Назад", W / 2, 520) || esc) g.st = State::Menu;
     } else if (g.st == State::Pause) {
         win->draw(dim);
         text(L"ПАУЗА", W / 2, 200, 72);
         if (button(L"Продолжить", W / 2, 320) || esc) g.st = State::Play;
-        if (button(L"Магазин", W / 2, 400)) g.openShop();
-        if (button(L"В меню", W / 2, 480)) g.st = State::Menu;
-    } else if (g.st == State::LevelDone) {
+        if (button(L"В меню", W / 2, 400)) g.st = State::Menu;
+    } else if (g.st == State::PerkChoice) {
         win->draw(dim);
-        text(L"Уровень " + std::to_wstring(g.level) + L" пройден!", W / 2, 230, 64, sf::Color(255, 220, 90));
-        if (button(L"Дальше", W / 2, 360)) g.nextLevel();
-        if (button(L"Магазин", W / 2, 440)) g.openShop();
-        if (button(L"В меню", W / 2, 520)) g.st = State::Menu;
+        text(L"Уровень " + std::to_wstring(g.level) + L" пройден!", W / 2, 90, 56, sf::Color(255, 220, 90));
+        const auto offers = g.getOffers();   // копия: после выбора список очищается
+        if (offers.empty()) {
+            text(L"Все улучшения получены", W / 2, 300, 32);
+            if (button(L"Дальше", W / 2, 420)) g.choosePerk(0);
+        } else {
+            text(L"Выбери улучшение на этот забег (мышь или 1–3)", W / 2, 155, 24, sf::Color(180, 200, 230));
+            const int n = static_cast<int>(offers.size());
+            for (int i = 0; i < n; i++) {
+                float cx = W / 2 + (i - (n - 1) / 2.f) * 360.f;
+                Perk p = offers[i];
+                if (card(p, g.getPerks().level(p) + 1, cx, g.choiceReady())) { g.choosePerk(i); return; }
+            }
+        }
+        if (button(L"В меню", W / 2, 620)) g.st = State::Menu;
+    } else if (g.st == State::Victory) {
+        win->draw(dim);
+        text(L"ПОБЕДА!", W / 2, 200, 96, sf::Color(255, 220, 90));
+        text(L"Все " + std::to_wstring(kFinalLevel) + L" уровней пройдены. Счёт: " + std::to_wstring(g.score), W / 2, 300, 30);
+        if (button(L"Бесконечная игра", W / 2, 420)) g.startEndless();
+        else if (button(L"В меню", W / 2, 500)) g.st = State::Menu;
     } else if (g.st == State::GameOver) {
         win->draw(dim);
         text(L"КОРАБЛЬ УНИЧТОЖЕН", W / 2, 230, 64, sf::Color(255, 90, 90));
@@ -116,23 +174,41 @@ void Ui::drawScreens(Game& g, bool esc) {
         if (button(L"Магазин", W / 2, 460)) g.openShop();
         if (button(L"В меню", W / 2, 540)) g.st = State::Menu;
     } else if (g.st == State::Shop) {
-        win->draw(dim);
-        text(L"МАГАЗИН", W / 2, 110, 64, sf::Color(140, 210, 255));
-        text(L"Монеты: " + std::to_wstring(g.coins), W / 2, 185, 28, sf::Color(255, 210, 40));
-        text(L"Защитный барьер", W / 2, 265, 36, sf::Color(110, 215, 255));
-        text(L"Блокирует пули. Столкновение с врагом ломает барьер.", W / 2, 325, 22);
-        text(L"E — включить / выключить. КД после отключения: 45 сек.", W / 2, 365, 22);
-        text(L"Энергия: 100. Расход: 12,5/сек. Синяя сфера: +25.", W / 2, 405, 22);
-        text(L"Покупка и монеты сохраняются между запусками.", W / 2, 450, 20, sf::Color(180, 190, 210));
-        if (g.getBarrier().owned()) {
-            text(L"БАРЬЕР УЖЕ КУПЛЕН", W / 2, 535, 28, sf::Color(100, 230, 150));
-        } else if (g.coins >= Barrier::kPrice) {
-            if (button(L"Купить — " + std::to_wstring(Barrier::kPrice) + L" монет", W / 2, 535, 420))
-                g.buyBarrier();
-        } else {
-            text(L"Нужно " + std::to_wstring(Barrier::kPrice) + L" монет. Не хватает: " +
-                 std::to_wstring(Barrier::kPrice - g.coins), W / 2, 535, 25, sf::Color(255, 170, 100));
-        }
-        if (button(L"Назад", W / 2, 625) || esc) g.closeShop();
+        sf::RectangleShape back({W, H});
+        back.setFillColor(sf::Color(0, 0, 10, 215));
+        win->draw(back);
+        text(L"МАГАЗИН", W / 2, 48, 48, sf::Color(140, 210, 255));
+        text(L"Монеты: " + std::to_wstring(g.coins), W / 2, 96, 26, sf::Color(255, 210, 40));
+        for (int i = 0; i < kItemCount; i++)    // две колонки по 6 строк
+            shopRow(g, static_cast<Item>(i), 30.f + (i / 6) * 620.f, 125.f + (i % 6) * 82.f);
+        text(L"Покупки остаются навсегда", 650 + 300, 125 + 5 * 82 + 37, 20, sf::Color(180, 190, 210));
+        if (button(L"Назад", W / 2, 672) || esc) g.closeShop();
     }
+}
+
+// одна строка магазина: название, уровень, описание и кнопка с ценой
+void Ui::shopRow(Game& g, Item item, float x, float y) {
+    const Shop& shop = g.getShop();
+    const ItemInfo& info = itemInfo(item);
+    sf::RectangleShape box({600.f, 74.f});
+    box.setPosition({x, y});
+    box.setFillColor(sf::Color(15, 25, 60, 220));
+    box.setOutlineThickness(1);
+    box.setOutlineColor(sf::Color(80, 120, 200));
+    win->draw(box);
+    text(info.name, x + 14, y + 22, 24, sf::Color::White, false);
+    text(info.text, x + 14, y + 54, 17, sf::Color(170, 195, 230), false);
+    for (int i = 0; i < info.maxLevel; i++) {   // квадратики уровней
+        sf::RectangleShape pip({14.f, 14.f});
+        pip.setPosition({x + 275.f + i * 20.f, y + 15.f});
+        pip.setFillColor(i < shop.level(item) ? sf::Color(100, 230, 150) : sf::Color(45, 55, 90));
+        win->draw(pip);
+    }
+    const float cx = x + 510;
+    if (shop.maxed(item)) text(L"МАКС", cx, y + 37, 22, sf::Color(100, 230, 150));
+    else if (shop.locked(item)) text(L"Нужен барьер", cx, y + 37, 18, sf::Color(160, 160, 180));
+    else if (g.coins < shop.price(item))
+        text(std::to_wstring(shop.price(item)) + L" монет", cx, y + 37, 20, sf::Color(255, 150, 100));
+    else if (button(std::to_wstring(shop.price(item)) + L" монет", cx, y + 37, 150.f))
+        g.buy(item);
 }
