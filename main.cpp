@@ -4,7 +4,6 @@
 #include "gameplay/Game.hpp"
 #include "interface/Ui.hpp"
 #include "textures/Textures.hpp"
-#include "audio/Sfx.hpp"
 #include <SFML/Graphics.hpp>
 #include <algorithm>
 #include <filesystem>
@@ -27,7 +26,7 @@ int main() {
     sf::RenderWindow window(sf::VideoMode({1280, 720}), "VOID SHIFT");
     // вид 1280x720: игра масштабируется под любое разрешение/полный экран
     auto setup = [&] {
-        window.setVerticalSyncEnabled(true);   // vsync вместо ограничения в 60 fps
+        window.setVerticalSyncEnabled(true);   // вертикальная синхронизация: убирает разрывы кадров в полном экране
         window.setKeyRepeatEnabled(false);
         window.setView(sf::View(sf::FloatRect({0.f, 0.f}, {W, H})));
     };
@@ -39,17 +38,16 @@ int main() {
     if (!ui.loadFont()) return 1;
 
     Background background(tex.space);
+
+    // Звуки: загружаем все файлы из assets/sfx, имя звука = имя файла без расширения
+    // (coin.wav -> "coin", lasershot.ogg -> "lasershot"). Нет файла — звук просто молчит.
     Sfx sfx;
-    sfx.load("lasershot", "assets/sfx/lasershot.wav");
-    sfx.load("explosion", "assets/sfx/explosion.wav");
-    sfx.load("coin", "assets/sfx/coin.wav");
-    sfx.load("upgrade", "assets/sfx/upgrade.wav");
-    sfx.load("loselife", "assets/sfx/loselife.wav");
-    sfx.load("extralife", "assets/sfx/extralife.wav");
-    sfx.load("gameover", "assets/sfx/gameover.wav");
-    sfx.load("gamestart", "assets/sfx/gamestart.wav");
-    sfx.load("level", "assets/sfx/level.wav");
-    sfx.load("click", "assets/sfx/clickbutton.wav");
+    std::error_code ec;
+    for (const auto& f : std::filesystem::directory_iterator("assets/sfx", ec)) {
+        auto ext = f.path().extension().string();
+        if (ext == ".wav" || ext == ".ogg" || ext == ".mp3" || ext == ".flac")
+            sfx.load(f.path().stem().string(), f.path().string());
+    }
 
     Game game(tex, sfx);
     sf::Clock clock;
@@ -58,18 +56,27 @@ int main() {
         float dt = std::min(clock.restart().asSeconds(), 0.05f);   // ограничиваем dt, чтобы не было скачков
 
         // --- события ---
-        bool clicked = false, esc = false, shieldPressed = false;
+        bool clicked = false, esc = false, shieldPressed = false, dashPressed = false, bombPressed = false;
+        int numberKey = -1;   // 1..3 — выбор карточки улучшения
         while (const std::optional ev = window.pollEvent()) {
             if (ev->is<sf::Event::Closed>()) window.close();
             if (auto* k = ev->getIf<sf::Event::KeyPressed>()) {
                 if (k->code == sf::Keyboard::Key::Escape) esc = true;
                 if (k->code == sf::Keyboard::Key::E) shieldPressed = true;
+                if (k->code == sf::Keyboard::Key::LShift || k->code == sf::Keyboard::Key::RShift) dashPressed = true;
+                if (k->code == sf::Keyboard::Key::Space) bombPressed = true;
+                if (k->code == sf::Keyboard::Key::Num1) numberKey = 0;
+                if (k->code == sf::Keyboard::Key::Num2) numberKey = 1;
+                if (k->code == sf::Keyboard::Key::Num3) numberKey = 2;
             }
             if (auto* m = ev->getIf<sf::Event::MouseButtonPressed>()) if (m->button == sf::Mouse::Button::Left) clicked = true;
         }
         // Esc в игре = пауза (флаг гасим, чтобы экран паузы сразу не закрылся)
         if (esc && game.st == State::Play) { game.st = State::Pause; esc = false; }
         if (shieldPressed) game.toggleBarrier();
+        if (dashPressed) game.dash();
+        if (bombPressed) game.bomb();
+        if (numberKey >= 0) game.choosePerk(numberKey);
 
         ui.begin(window, clicked);
 
