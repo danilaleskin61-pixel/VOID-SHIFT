@@ -1,30 +1,33 @@
-// [background-effects] Прокручивающийся космос + планеты, станции и метеориты на фоне.
+// [background-effects] Фон локации + звёзды, метеориты, планеты и станции.
 #pragma once
 #include "../common/Common.hpp"
-#include <SFML/Graphics.hpp>
+#include "../textures/Textures.hpp"
 #include <vector>
 
 // Объект заднего плана
 struct Body {
-    V p;                 // позиция
-    float r, speed, rot; // радиус, скорость падения вниз, угол поворота
-    int kind;            // 0 планета, 1 станция, 2 метеорит
-    sf::Color c;
+    V p;                          // позиция
+    float size, speed, rot, spin; // размер, скорость вниз, угол и вращение
+    const sf::Texture* art;
 };
 
 class Background {
 public:
-    explicit Background(const sf::Texture& space);
+    explicit Background(const Textures& textures);
 
+    void setTheme(int theme);     // локация 0..3
     // menuLike = true в меню: метеоритов больше, чтобы фон был живее
     void update(float dt, bool menuLike);
     void draw(sf::RenderWindow& window);
 
 private:
-    sf::Sprite sprite;
-    float height = 0;      // высота фона после масштабирования
-    float scroll = 0;      // текущее смещение прокрутки
-    float bodyT = 2;       // таймер до новой планеты/станции
+    void spawnLarge(float y);
+
+    const Textures& tex;
+    int theme = 0;
+    float time = 0;
+    float bodyT = 8;       // таймер до новой планеты/станции
     float rockT = 0;       // таймер до нового метеорита
-    std::vector<Body> bodies;
+    std::vector<Body> large, rocks;
+    std::vector<V> stars;
 };
