@@ -25,6 +25,11 @@ public:
     Game(const Textures& textures, Sfx& sfx);   // sfx — общий проигрыватель звуков из main
 
     void resetRun();     // новая игра с нуля
+    // Старт забега с уровня lvl; picks — сколько карточек улучшений выбрать до начала.
+    void startAt(int lvl, int picks, bool test = false);   // test: рекорд не меняется
+    void restart() { startAt(lastLevel, lastPicks, testRun); }   // "Заново" повторяет последний старт
+    void continueRun() { startAt(bestLevel + 1, bestLevel); }   // с рекорда, бонусы за пройденные уровни
+    int picksLeft() const { return runStartPicks; }     // >0: идёт выбор бонусов перед стартом
     void choosePerk(int index);   // взять улучшение с карточки и начать следующий уровень
     void startEndless();          // после победы: продолжить бесконечно
     bool choiceReady() const { return choiceDelay <= 0.f; }
@@ -45,6 +50,7 @@ public:
     void dash();         // Shift
     void bomb();         // Space
     float dashReadyIn() const { return dashT; }
+    bool bossDefeated() const { return bossDown; }   // босс этой волны уже уничтожен
     void toggleBarrier();
     bool saveProgress() const;
     const Barrier& getBarrier() const { return barrier; }
@@ -58,8 +64,11 @@ public:
     float inv = 0;       // таймер неуязвимости после удара
     float rage = 0;      // таймер ярости (неуязвимость + быстрая стрельба)
     bool endless = false;
+    int bestLevel = 0;     // рекорд: последний пройденный уровень (хранится в сохранении)
+    int startLevel = 1;    // уровень старта для тестов (настройки)
 
     std::vector<Enemy> en;   // враги (интерфейс рисует по ним полоску босса)
+    int theme() const { return inRun() ? themeOf(level) : 0; }   // локация для фона
 
 private:
     void startWave();
@@ -69,6 +78,8 @@ private:
     void finishLevel();
     void enterPerkChoice();
     void updateDrops(float dt);
+    void updateBeams(float dt);
+    void clearWorld();
     void updateEffects(float dt);
     void hitEnemy(Bullet& b, Enemy& e);
     Enemy* nearestEnemy(V from, float range, const std::vector<unsigned>& skip);
@@ -79,7 +90,6 @@ private:
     void addFx(V p, float life, float r, sf::Color c);
 
     const Textures& textures;
-    sf::Sprite ship;
     Sfx& sfx;            // порядок полей = порядок в списке инициализации Game.cpp
     Barrier barrier;
     Shop shop;
@@ -91,14 +101,20 @@ private:
     std::vector<Drop> dr;
     std::vector<Fx> fx;
     std::vector<Zap> zaps;
+    std::vector<Beam> beams;       // лучи снайперов и боссов
+    float droneFlash = 0;          // дрон только что выстрелил
     std::vector<Spawn> plan;       // враги текущей волны
     std::size_t planPos = 0;       // сколько из них уже вышло
     Perks perks;
     std::vector<Perk> offers;      // карточки на экране выбора
-    float fireT = 0, missileT = 0;
+    float fireT = 0, missileT = 0, rocketT = 0;
+    int runStartPicks = 0;         // сколько карточек ещё выбрать перед стартом
+    int lastLevel = 1, lastPicks = 0;
+    bool testRun = false;          // старт не с 1-го уровня: рекорд не пишем
     float waveT = 0;               // время с начала боя в волне
     float introT = 0;              // пауза перед волной
     float clearT = 0;              // пауза после победы над боссом
+    bool bossDown = false;
     int killsNoWeapon = 0;         // врагов подряд без усиления оружия
     float choiceDelay = 0;         // защита от случайного клика на экране выбора
 };
