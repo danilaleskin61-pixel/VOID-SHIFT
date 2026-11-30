@@ -20,6 +20,7 @@ public:
 
     bool full = false;                 // полноэкранный режим включён
     bool fullscreenToggled = false;    // кнопку нажали — main пересоздаёт окно
+    bool buttonPressed = false;        // нажата любая кнопка или карточка — main играет щелчок
 
 private:
     bool card(Perk p, int newLevel, float cx, bool ready);   // карточка улучшения, true при клике
