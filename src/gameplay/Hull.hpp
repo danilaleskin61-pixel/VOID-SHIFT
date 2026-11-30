@@ -1,8 +1,8 @@
 // [gameplay] Хитбокс корабля игрока: несколько кругов по силуэту спрайта.
 #pragma once
 
-constexpr float kShipScale = 0.196f;  // масштаб спрайта (картинка корабля ~101x75 пикселей)
-constexpr float kHullScale = kShipScale / 0.14f;   // круги ниже заданы для масштаба 0.14
+constexpr float kShipWidth = 101.f;   // ширина корабля на экране (высота ~75)
+constexpr float kHullScale = kShipWidth / 72.1f;   // круги ниже заданы для ширины 72
 
 struct HullCircle { float x, y, r; }; // смещение от центра корабля и радиус
 
@@ -20,6 +20,20 @@ inline bool touchesShip(float dx, float dy, float r) {
     for (const auto& c : kHull) {
         const float x = dx - c.x * kHullScale, y = dy - c.y * kHullScale;
         const float d = c.r * kHullScale + r;
+        if (x * x + y * y < d * d) return true;
+    }
+    return false;
+}
+
+// Касается ли корпуса луч — отрезок от (ax, ay) до (bx, by) относительно корабля
+inline bool segmentTouchesShip(float ax, float ay, float bx, float by, float halfWidth) {
+    const float dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+    for (const auto& c : kHull) {
+        const float px = c.x * kHullScale, py = c.y * kHullScale;
+        float t = len > 0.f ? ((px - ax) * dx + (py - ay) * dy) / len : 0.f;
+        t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;       // ближайшая точка отрезка
+        const float x = px - (ax + dx * t), y = py - (ay + dy * t);
+        const float d = c.r * kHullScale + halfWidth;
         if (x * x + y * y < d * d) return true;
     }
     return false;
