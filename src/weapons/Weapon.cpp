@@ -1,5 +1,6 @@
 // [weapons]
 #include "Weapon.hpp"
+#include "../textures/Textures.hpp"
 #include <SFML/Graphics/CircleShape.hpp>
 #include <algorithm>
 #include <cmath>
@@ -32,7 +33,8 @@ void removeDeadBullets(std::vector<Bullet>& bl) {
     bl.erase(std::remove_if(bl.begin(), bl.end(), [](const Bullet& b) { return b.dead; }), bl.end());
 }
 
-void drawBullets(sf::RenderWindow& window, const std::vector<Bullet>& bl, bool enemy) {
+void drawBullets(sf::RenderWindow& window, const std::vector<Bullet>& bl, bool enemy,
+                 const sf::Texture* art) {
     // две фигуры на все пули: так быстрее, чем создавать новую каждый раз
     sf::CircleShape outer(enemy ? 8.f : 5.f);
     outer.setOrigin({outer.getRadius(), outer.getRadius()});
@@ -40,10 +42,13 @@ void drawBullets(sf::RenderWindow& window, const std::vector<Bullet>& bl, bool e
     core.setOrigin({4.f, 4.f});
     core.setFillColor(sf::Color(255, 245, 235));
     for (auto& b : bl) {
-        if (b.enemy != enemy) continue;
-        // розовые с белым центром — вражеские, голубые — наши, оранжевые — ракеты
-        outer.setFillColor(enemy ? sf::Color(255, 50, 120)
-                           : b.homing ? sf::Color(255, 190, 60) : sf::Color(120, 230, 255, 190));
+        if (b.enemy != enemy || b.homing) continue;   // ракеты рисуются картинкой
+        if (!enemy && art) {   // наша пуля (и дронов): картинка носом по ходу полёта
+            drawArt(window, *art, b.p, 30.f, std::atan2(b.v.x, -b.v.y) * 180.f / PI);
+            continue;
+        }
+        // розовые с белым центром — вражеские, голубые — наши
+        outer.setFillColor(enemy ? sf::Color(255, 50, 120) : sf::Color(120, 230, 255, 190));
         outer.setPosition(b.p);
         window.draw(outer);
         if (enemy) { core.setPosition(b.p); window.draw(core); }
