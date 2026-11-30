@@ -2,6 +2,7 @@
 #pragma once
 #include "Bullet.hpp"
 #include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Graphics/Texture.hpp>
 #include <vector>
 
 // Выстрел игрока. level = число пуль веером (1..8) — это и есть "скейл оружия".
@@ -18,4 +19,6 @@ void updateBullets(std::vector<Bullet>& bl, float dt);
 void removeDeadBullets(std::vector<Bullet>& bl);
 
 // enemy = true рисует только вражеские пули, false — только наши
-void drawBullets(sf::RenderWindow& window, const std::vector<Bullet>& bl, bool enemy);
+// art — картинка нашей пули (если nullptr, рисуются голубые круги)
+void drawBullets(sf::Ren    derWindow& window, const std::vector<Bullet>& bl, bool enemy,
+                 const sf::Texture* art = nullptr);
